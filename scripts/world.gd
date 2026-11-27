@@ -7,6 +7,8 @@ var ui: Control
 var dialogue_panel: PanelContainer
 var story_label: Label
 var speaker_label: Label
+var dialogue_column: VBoxContainer
+var button_row: HBoxContainer
 var objective_label: Label
 var qte_bar: ProgressBar
 var qte_active := false
@@ -230,11 +232,10 @@ func _choose_cabin(choice: int) -> void:
     qte_active = true
     qte_time = 2.6
     qte_bar = ProgressBar.new()
-    qte_bar.position = Vector2(0, 122)
-    qte_bar.size = Vector2(1000, 16)
+    qte_bar.custom_minimum_size = Vector2(1000, 16)
     qte_bar.max_value = 100
     qte_bar.value = 100
-    dialogue_panel.add_child(qte_bar)
+    dialogue_column.add_child(qte_bar)
     _add_choice_button("E  /  Space  —  ئێستا!", func(): _finish_qte(true))
 
 func _finish_qte(success: bool) -> void:
@@ -299,6 +300,7 @@ func _make_dialogue_panel() -> void:
     var column := VBoxContainer.new()
     column.add_theme_constant_override("separation", 10)
     dialogue_panel.add_child(column)
+    dialogue_column = column
     speaker_label = Label.new()
     speaker_label.add_theme_font_size_override("font_size", 15)
     speaker_label.add_theme_color_override("font_color", Color(0.78, 0.62, 0.43))
@@ -309,6 +311,9 @@ func _make_dialogue_panel() -> void:
     story_label.add_theme_font_size_override("font_size", 19)
     story_label.add_theme_color_override("font_color", Color(0.91, 0.90, 0.86))
     column.add_child(story_label)
+    button_row = HBoxContainer.new()
+    button_row.add_theme_constant_override("separation", 12)
+    column.add_child(button_row)
 
 func _add_choice_button(caption: String, action: Callable) -> void:
     var button := Button.new()
@@ -325,13 +330,15 @@ func _add_choice_button(caption: String, action: Callable) -> void:
     button.add_theme_stylebox_override("normal", normal)
     button.add_theme_stylebox_override("hover", normal)
     button.pressed.connect(action)
-    dialogue_panel.add_child(button)
+    button_row.add_child(button)
 
 func _clear_dialogue() -> void:
     qte_bar = null
     if dialogue_panel and is_instance_valid(dialogue_panel):
         dialogue_panel.queue_free()
     dialogue_panel = null
+    dialogue_column = null
+    button_row = null
 
 func _box(label: String, pos: Vector3, size: Vector3, material: Material, collision := true) -> StaticBody3D:
     var body := StaticBody3D.new()
