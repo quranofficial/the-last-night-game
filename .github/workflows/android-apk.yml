@@ -35,12 +35,12 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends openjdk-17-jdk unzip wget
           export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-          export ANDROID_HOME=/usr/lib/android-sdk
+          export ANDROID_HOME="$HOME/android-sdk"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/cmdline-tools/bin/sdkmanager"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-33" "platforms;android-35" "build-tools;33.0.2" "build-tools;35.0.0"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.1"
           mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
           wget -q https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz -O /tmp/godot-templates.tpz
           unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
@@ -63,12 +63,15 @@ jobs:
           set -euxo pipefail
           java -version
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
-          test -x "$ANDROID_HOME/build-tools/33.0.2/aapt"
-          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/aapt"
+          test -x "$ANDROID_HOME/build-tools/35.0.1/apksigner"
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" version
           test -f "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
           test -f "$HOME/.android/debug.keystore"
           echo "Installed SDK packages:"
-          find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f -name aapt -print
+          find "$ANDROID_HOME/build-tools" -maxdepth 2 \( -name aapt -o -name apksigner \) -type f -print
+          echo "Installed SDK build-tools directories:"
+          find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -printf "%f\\n"
           echo "Godot editor settings:"
           cat "$HOME/.config/godot/editor_settings-4.tres"
 
