@@ -67,6 +67,10 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt"
           test -f "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
           test -f "$HOME/.android/debug.keystore"
+          echo "Installed SDK packages:"
+          find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f -name aapt -print
+          echo "Godot editor settings:"
+          cat "$HOME/.config/godot/editor_settings-4.tres"
 
       - name: Prepare build directory
         run: mkdir -p build
@@ -75,7 +79,10 @@ jobs:
         run: godot --headless --editor --path . --quit
 
       - name: Export Android APK
-        run: godot --headless --path . --export-debug "Android" build/the_last_night.apk
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --verbose --path . --export-debug "Android" build/the_last_night.apk 2>&1 | tee /tmp/godot-export.log
 
       - name: Verify APK
         run: test -s build/the_last_night.apk
