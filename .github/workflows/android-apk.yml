@@ -11,6 +11,10 @@ on:
       - "export_presets.cfg"
       - ".github/workflows/android-apk.yml"
 
+concurrency:
+  group: the-last-night-android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
