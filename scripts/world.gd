@@ -1,90 +1,154 @@
 extends Node3D
 
+const WORLD_SIZE := 90.0
+
+var player: CharacterBody3D
+var ui: Control
+var dialogue_panel: PanelContainer
+var story_label: Label
+var speaker_label: Label
+var objective_label: Label
+var qte_bar: ProgressBar
+var qte_active := false
+var qte_time := 0.0
+var chapter_started := false
+var cabin_triggered := false
+var story_choice := 0
+var friend_trust := 0
+var ending_unlocked := false
+var story_stage := 0
+var ui_font := 18
+
 func _ready() -> void:
+    randomize()
+    player = get_node("../Player") as CharacterBody3D
     _create_environment()
-    _create_village()
+    _create_forest_road()
+    _create_cabin_area()
+    _create_characters()
     _create_hud()
+    _show_title_screen()
+
+func _process(delta: float) -> void:
+    if qte_active:
+        qte_time -= delta
+        if qte_bar:
+            qte_bar.value = maxf(0.0, qte_time / 2.6 * 100.0)
+        if qte_time <= 0.0:
+            _finish_qte(false)
+    if chapter_started and not cabin_triggered and player:
+        if player.global_position.distance_to(Vector3(0, 0, -18)) < 5.0:
+            cabin_triggered = true
+            _begin_cabin_sequence()
+
+func _unhandled_input(event: InputEvent) -> void:
+    if qte_active and event is InputEventKey and event.pressed and event.keycode in [KEY_E, KEY_SPACE]:
+        _finish_qte(true)
 
 func _create_environment() -> void:
-    var environment := Environment.new()
-    environment.background_mode = Environment.BG_SKY
-    environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    environment.ambient_light_color = Color(0.22, 0.25, 0.31)
-    environment.ambient_light_energy = 0.38
-    environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-    var world_environment := WorldEnvironment.new()
-    world_environment.environment = environment
-    add_child(world_environment)
+    var env := Environment.new()
+    env.background_mode = Environment.BG_SKY
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color(0.18, 0.21, 0.27)
+    env.ambient_light_energy = 0.30
+    env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    env.fog_enabled = true
+    env.fog_light_color = Color(0.16, 0.19, 0.23)
+    env.fog_density = 0.035
+    env.fog_sky_affect = 0.7
+    var we := WorldEnvironment.new()
+    we.environment = env
+    add_child(we)
 
-    var moonlight := DirectionalLight3D.new()
-    moonlight.rotation_degrees = Vector3(-38, -32, 0)
-    moonlight.light_color = Color(0.58, 0.66, 0.82)
-    moonlight.light_energy = 0.42
-    moonlight.shadow_enabled = true
-    add_child(moonlight)
+    var moon := DirectionalLight3D.new()
+    moon.rotation_degrees = Vector3(-35, -28, 0)
+    moon.light_color = Color(0.53, 0.62, 0.78)
+    moon.light_energy = 0.32
+    moon.shadow_enabled = true
+    add_child(moon)
 
-    var ground_material := _material(Color(0.19, 0.20, 0.17))
-    _static_box("VillageGround", Vector3(0, -0.35, 0), Vector3(72, 0.7, 72), ground_material)
+    var ground_mat := _mat(Color(0.105, 0.12, 0.105))
+    _box("ForestGround", Vector3(0, -0.45, -10), Vector3(WORLD_SIZE, 0.9, WORLD_SIZE), ground_mat)
 
-func _create_village() -> void:
-    var stone := _material(Color(0.36, 0.33, 0.28))
-    var roof := _material(Color(0.13, 0.12, 0.11))
-    var door := _material(Color(0.055, 0.035, 0.025))
+func _create_forest_road() -> void:
+    var road := _mat(Color(0.20, 0.19, 0.16))
+    _box("WetRoad", Vector3(0, 0.012, -9), Vector3(5.5, 0.035, 68), road)
+    var gravel := _mat(Color(0.25, 0.24, 0.21))
+    for i in range(34):
+        var z := randf_range(-42.0, 26.0)
+        var x := randf_range(-3.4, 3.4)
+        var stone := _box("RoadStone", Vector3(x, 0.06, z), Vector3(randf_range(0.12, 0.38), 0.08, randf_range(0.12, 0.42)), gravel, false)
+        stone.rotation.y = randf_range(0.0, TAU)
 
-    _house(Vector3(-11, 0, -10), Vector3(8, 4.5, 7), stone, roof, door)
-    _house(Vector3(10, 0, -15), Vector3(9, 4.8, 8), stone, roof, door)
-    _house(Vector3(-16, 0, 9), Vector3(8, 4.5, 8), stone, roof, door)
-    _house(Vector3(15, 0, 10), Vector3(10, 5, 8), stone, roof, door)
-    _house(Vector3(0, 0, -27), Vector3(11, 5, 8), stone, roof, door)
+    var trunk_mat := _mat(Color(0.075, 0.055, 0.045))
+    var pine_mat := _mat(Color(0.055, 0.095, 0.085))
+    for i in range(70):
+        var side := -1.0 if i % 2 == 0 else 1.0
+        var x := side * randf_range(6.0, 28.0)
+        var z := randf_range(-46.0, 30.0)
+        var h := randf_range(5.0, 9.0)
+        _box("PineTrunk", Vector3(x, h * 0.36, z), Vector3(0.34, h * 0.72, 0.34), trunk_mat, false)
+        var crown := MeshInstance3D.new()
+        var cone := CylinderMesh.new()
+        cone.top_radius = 0.0
+        cone.bottom_radius = randf_range(1.3, 2.0)
+        cone.height = h * 0.78
+        crown.mesh = cone
+        crown.position = Vector3(x, h * 0.83, z)
+        crown.material_override = pine_mat
+        add_child(crown)
 
-    # A pale dirt lane through the settlement.
-    _static_box("VillageLane", Vector3(0, 0.015, -8), Vector3(5, 0.05, 47), _material(Color(0.30, 0.28, 0.23)))
+    # A few distant cold lights create depth along the road.
+    for z in [-29.0, -8.0, 13.0]:
+        var lamp := OmniLight3D.new()
+        lamp.position = Vector3(2.7, 3.1, z)
+        lamp.light_color = Color(0.82, 0.66, 0.42)
+        lamp.light_energy = 0.55
+        lamp.omni_range = 8.0
+        add_child(lamp)
+        _box("LampPost", Vector3(2.7, 1.6, z), Vector3(0.12, 3.2, 0.12), trunk_mat, false)
 
-    # Distant rocky ridge silhouettes around the village.
-    for i in range(22):
-        var angle := TAU * float(i) / 22.0
-        var radius := 31.0
-        var position := Vector3(cos(angle) * radius, randf_range(1.8, 4.0), sin(angle) * radius)
-        var dimensions := Vector3(randf_range(4.0, 8.0), randf_range(4.0, 9.0), randf_range(4.0, 8.0))
-        var ridge := _static_box("MountainRidge", position, dimensions, _material(Color(0.20, 0.22, 0.23)))
-        ridge.rotation.y = randf_range(0.0, TAU)
+func _create_cabin_area() -> void:
+    var wall := _mat(Color(0.22, 0.20, 0.18))
+    var roof := _mat(Color(0.065, 0.07, 0.075))
+    var wood := _mat(Color(0.09, 0.055, 0.035))
+    _box("OldCabin", Vector3(0, 2.2, -23), Vector3(10, 4.4, 8), wall)
+    _box("CabinRoof", Vector3(0, 4.65, -23), Vector3(10.8, 0.45, 8.8), roof)
+    _box("CabinDoor", Vector3(0, 1.15, -18.94), Vector3(1.5, 2.3, 0.18), wood, false)
+    for x in [-3.0, 3.0]:
+        _box("CabinWindow", Vector3(x, 2.35, -18.88), Vector3(1.25, 1.0, 0.12), _mat(Color(0.025, 0.045, 0.055)), false)
+    _box("Porch", Vector3(0, 0.15, -17.4), Vector3(6, 0.3, 2.6), wood)
+    # Broken fence and scattered props around the cabin.
+    for i in range(8):
+        var x := -8.0 + float(i) * 2.0
+        _box("FencePost", Vector3(x, 0.65, -14.0), Vector3(0.16, 1.3, 0.16), wood, false)
 
-    # Sparse dead trees on the village edge.
-    for i in range(16):
-        var x := randf_range(-26.0, 26.0)
-        var z := randf_range(-26.0, 26.0)
-        if absf(x) > 7.0 and absf(z) > 7.0:
-            _static_box("TreeTrunk", Vector3(x, 1.3, z), Vector3(0.28, 2.6, 0.28), _material(Color(0.12, 0.085, 0.06)))
+func _create_characters() -> void:
+    _make_character("Mira", Vector3(-2.3, 0, -11), Color(0.25, 0.12, 0.14), Color(0.47, 0.34, 0.27))
+    _make_character("Dilan", Vector3(2.2, 0, -7), Color(0.12, 0.17, 0.20), Color(0.38, 0.29, 0.23))
+    _make_character("UnknownFigure", Vector3(-1.0, 0, -36), Color(0.025, 0.03, 0.035), Color(0.02, 0.025, 0.03))
 
-func _house(origin: Vector3, dimensions: Vector3, wall: Material, roof: Material, door: Material) -> void:
-    var center := origin + Vector3(0, dimensions.y * 0.5, 0)
-    _static_box("StoneHouse", center, dimensions, wall)
-    _static_box("FlatRoof", origin + Vector3(0, dimensions.y + 0.18, 0), Vector3(dimensions.x + 0.5, 0.36, dimensions.z + 0.5), roof)
-    _static_box("FrontDoor", origin + Vector3(0, 1.05, dimensions.z * 0.5 + 0.03), Vector3(1.35, 2.1, 0.14), door)
-
-func _static_box(label: String, position: Vector3, dimensions: Vector3, material: Material) -> StaticBody3D:
-    var body := StaticBody3D.new()
-    body.name = label
-    body.position = position
-    var mesh_instance := MeshInstance3D.new()
-    var box_mesh := BoxMesh.new()
-    box_mesh.size = dimensions
-    mesh_instance.mesh = box_mesh
-    mesh_instance.material_override = material
-    body.add_child(mesh_instance)
-    var collision := CollisionShape3D.new()
-    var box_shape := BoxShape3D.new()
-    box_shape.size = dimensions
-    collision.shape = box_shape
-    body.add_child(collision)
-    add_child(body)
-    return body
-
-func _material(color: Color) -> StandardMaterial3D:
-    var material := StandardMaterial3D.new()
-    material.albedo_color = color
-    material.roughness = 0.96
-    return material
+func _make_character(label: String, pos: Vector3, clothes: Color, skin_color: Color) -> void:
+    var root := Node3D.new()
+    root.name = label
+    root.position = pos
+    add_child(root)
+    var torso := MeshInstance3D.new()
+    var torso_mesh := CapsuleMesh.new()
+    torso_mesh.radius = 0.38
+    torso_mesh.height = 1.35
+    torso.mesh = torso_mesh
+    torso.position.y = 0.85
+    torso.material_override = _mat(clothes)
+    root.add_child(torso)
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.23
+    head_mesh.height = 0.46
+    head.mesh = head_mesh
+    head.position.y = 1.72
+    head.material_override = _mat(skin_color)
+    root.add_child(head)
 
 func _create_hud() -> void:
     var layer := get_node_or_null("CanvasLayer") as CanvasLayer
@@ -92,35 +156,204 @@ func _create_hud() -> void:
         layer = CanvasLayer.new()
         layer.name = "CanvasLayer"
         add_child(layer)
-    var ui := Control.new()
+    ui = Control.new()
     ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     layer.add_child(ui)
 
-    var title := Label.new()
-    title.text = "THE LAST NIGHT  |  شەوی دوایین"
-    title.position = Vector2(22, 18)
-    title.add_theme_font_size_override("font_size", 22)
-    title.add_theme_color_override("font_color", Color(0.91, 0.88, 0.79))
-    ui.add_child(title)
+    objective_label = Label.new()
+    objective_label.position = Vector2(28, 24)
+    objective_label.text = "THE LAST NIGHT  •  CHAPTER 01"
+    objective_label.add_theme_font_size_override("font_size", 17)
+    objective_label.add_theme_color_override("font_color", Color(0.83, 0.82, 0.77))
+    ui.add_child(objective_label)
 
-    var objective := Label.new()
-    objective.text = "ئامانج: بگەڕێ بۆ ماڵی کۆن و نهێنییەکەی گوند بدۆزەرەوە"
-    objective.position = Vector2(22, 52)
-    objective.add_theme_font_size_override("font_size", 16)
-    objective.add_theme_color_override("font_color", Color(0.78, 0.80, 0.82))
-    ui.add_child(objective)
+    var hint := Label.new()
+    hint.text = "WASD / جووڵەی چەپ: ڕۆیشتن     SHIFT: خێرا     F: چرا"
+    hint.position = Vector2(28, 58)
+    hint.add_theme_font_size_override("font_size", 13)
+    hint.add_theme_color_override("font_color", Color(0.65, 0.68, 0.70))
+    ui.add_child(hint)
 
-    var crosshair := Label.new()
-    crosshair.text = "+"
-    crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-    crosshair.add_theme_font_size_override("font_size", 24)
-    crosshair.add_theme_color_override("font_color", Color(0.95, 0.91, 0.82))
-    ui.add_child(crosshair)
+    var top_bar := ColorRect.new()
+    top_bar.color = Color(0, 0, 0, 0.72)
+    top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+    top_bar.custom_minimum_size.y = 24
+    ui.add_child(top_bar)
+    var bottom_bar := ColorRect.new()
+    bottom_bar.color = Color(0, 0, 0, 0.72)
+    bottom_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+    bottom_bar.custom_minimum_size.y = 24
+    ui.add_child(bottom_bar)
 
-    var controls := Label.new()
-    controls.text = "WASD: Move   SHIFT: Run   F: Flashlight   |   Mobile: left side move, right side look"
-    controls.position = Vector2(22, -34)
-    controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-    controls.add_theme_font_size_override("font_size", 13)
-    controls.add_theme_color_override("font_color", Color(0.67, 0.69, 0.70))
-    ui.add_child(controls)
+func _show_title_screen() -> void:
+    player.set_controls_enabled(false)
+    _make_dialogue_panel()
+    speaker_label.text = "A CINEMATIC HORROR STORY"
+    story_label.text = "THE LAST NIGHT\nشەوی دوایین\n\nلە شەوێکی زستانی، سێ هاوڕێ دەگەڕێنەوە بۆ گوندێکی چۆڵکراو. کەسێک لە تاریکییەوە بانگیان دەکات..."
+    _add_choice_button("دەستپێکردنی چیرۆک", func(): _start_story())
+    _add_choice_button("ڕێنمایی یاری", func(): _show_help())
+
+func _show_help() -> void:
+    _clear_dialogue()
+    _make_dialogue_panel()
+    speaker_label.text = "ڕێنمایی"
+    story_label.text = "لە دیمەنەکاندا بڕیارەکانت هەڵبژێرە. لە کاتی QTE ـدا E یان Space دابگرە (لە مۆبایل دوگمەکە بکە).\nلە دەرەوەی دیالۆگدا بە WASD یان لای چەپی شاشە بجوڵێ؛ لای ڕاست بۆ گۆڕینی کامێرا."
+    _add_choice_button("گەڕانەوە", func(): _show_title_screen())
+
+func _start_story() -> void:
+    chapter_started = true
+    player.global_position = Vector3(0, 0, 9)
+    player.set_controls_enabled(true)
+    _clear_dialogue()
+    _show_notice("CHAPTER 01  —  ڕێگای بێدەنگ", "دەنگێکی نامۆ لە ناو دارستانەکەوە دێت. میرا و دیلان لە پێشەوەن.")
+    await get_tree().create_timer(4.0).timeout
+    if is_inside_tree():
+        _show_notice("ئامانج", "بڕۆ بەرەو کۆشکی کۆن. هەوڵ بدە لە هاوڕێکانت نزیک بمێنیتەوە.")
+        player.set_controls_enabled(true)
+
+func _begin_cabin_sequence() -> void:
+    player.set_controls_enabled(false)
+    _clear_dialogue()
+    _make_dialogue_panel()
+    speaker_label.text = "MIRA  •  لە دەرەوەی کۆشک"
+    story_label.text = "«گوێت لێ بوو؟ کەسێک لە ناوەوەیە... بەڵام ئەم ماڵە دە ساڵە کەس تێیدا نیشتەجێ نییە.»\n\nدیلان دەستی بەرەو دەستگێڕەکە دەبات."
+    _add_choice_button("بچۆ ژوورەوە و پشکنین بکە", func(): _choose_cabin(1))
+    _add_choice_button("ڕێگری لە دیلان بکە", func(): _choose_cabin(2))
+
+func _choose_cabin(choice: int) -> void:
+    story_choice = choice
+    friend_trust += 1 if choice == 2 else 0
+    _clear_dialogue()
+    _make_dialogue_panel()
+    speaker_label.text = "DILAN  •  QTE"
+    story_label.text = "لە ناو تاریکیدا دەستێک لە ژێر دەرگاکەوە دەردەکەوێت!\nخێرا جووڵە بکە..."
+    qte_active = true
+    qte_time = 2.6
+    qte_bar = ProgressBar.new()
+    qte_bar.position = Vector2(0, 122)
+    qte_bar.size = Vector2(1000, 16)
+    qte_bar.max_value = 100
+    qte_bar.value = 100
+    dialogue_panel.add_child(qte_bar)
+    _add_choice_button("E  /  Space  —  ئێستا!", func(): _finish_qte(true))
+
+func _finish_qte(success: bool) -> void:
+    if not qte_active:
+        return
+    qte_active = false
+    _clear_dialogue()
+    _make_dialogue_panel()
+    if success:
+        friend_trust += 1
+        speaker_label.text = "بڕیاری سەرکەوتوو"
+        story_label.text = "بە خێرایی دیلان ڕزگار دەکەیت. میرا دەرگاکە دادەخات، بەڵام دەنگێک لە ژێرزەمینەکەوە دێت..."
+    else:
+        speaker_label.text = "دواکەوتیت..."
+        story_label.text = "دەستەکە دیلان دەکێشێتە ناو تاریکییەکەوە. میرا بە ترسەوە هاوارت بۆ دەکات. هێشتا هیوایەک ماوە."
+    _add_choice_button("بەردەوام بە", func(): _next_story_scene(success))
+
+func _next_story_scene(success: bool) -> void:
+    _clear_dialogue()
+    _make_dialogue_panel()
+    speaker_label.text = "CHAPTER 01  •  بڕیاری کۆتایی"
+    if success and friend_trust >= 2:
+        story_label.text = "دیلان لەگەڵتان دەمێنێتەوە. لە پەنجەرەکەوە سێبەرێک دەبینن کە وەک یەکێکتان دەچێت...\n\nئایا دەتەوێت بەدوای سێبەرەکەدا بچیت؟"
+    else:
+        story_label.text = "میرا دەڵێت: «ئەگەر لێرە بمێنین، هەموومان ون دەبین.» لە دوورەوە چرای ئۆتۆمبێلێک دەدرەوشێتەوە..."
+    _add_choice_button("بەدوای دەنگەکەدا بچۆ", func(): _show_ending(true))
+    _add_choice_button("هاوڕێکانت بپارێزە و هەڵبێن", func(): _show_ending(false))
+
+func _show_ending(chase: bool) -> void:
+    _clear_dialogue()
+    _make_dialogue_panel()
+    speaker_label.text = "THE LAST NIGHT  •  کۆتایی بەشی یەکەم"
+    if chase:
+        story_label.text = "بە تەنها دەچیتە ناو دارستانەکە. سێبەرەکە وەستاوە... و بە دەنگی خۆت دەڵێت: «تۆ نابێت بگەڕێیتەوە.»\n\nکۆتایی: بانگی تاریکی"
+    else:
+        story_label.text = "هاوڕێکانت دەبەیتە دەرەوەی گوند. کاتێک دەگەڕێنەوە، کۆشکەکە لە پشتتانەوە ون بووە.\n\nکۆتایی: ڕزگاربوونی کاتی"
+    _add_choice_button("دووبارە یاری بکە", func(): get_tree().reload_current_scene())
+
+func _show_notice(title: String, message: String) -> void:
+    _clear_dialogue()
+    _make_dialogue_panel()
+    speaker_label.text = title
+    story_label.text = message
+    _add_choice_button("باشە", func(): _clear_dialogue())
+
+func _make_dialogue_panel() -> void:
+    _clear_dialogue()
+    dialogue_panel = PanelContainer.new()
+    dialogue_panel.position = Vector2(100, 420)
+    dialogue_panel.size = Vector2(1080, 260)
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color(0.025, 0.03, 0.04, 0.94)
+    style.border_color = Color(0.38, 0.34, 0.29, 0.85)
+    style.set_border_width_all(1)
+    style.set_corner_radius_all(5)
+    style.content_margin_left = 28
+    style.content_margin_right = 28
+    style.content_margin_top = 18
+    style.content_margin_bottom = 18
+    dialogue_panel.add_theme_stylebox_override("panel", style)
+    ui.add_child(dialogue_panel)
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", 10)
+    dialogue_panel.add_child(column)
+    speaker_label = Label.new()
+    speaker_label.add_theme_font_size_override("font_size", 15)
+    speaker_label.add_theme_color_override("font_color", Color(0.78, 0.62, 0.43))
+    column.add_child(speaker_label)
+    story_label = Label.new()
+    story_label.custom_minimum_size = Vector2(1000, 100)
+    story_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    story_label.add_theme_font_size_override("font_size", 19)
+    story_label.add_theme_color_override("font_color", Color(0.91, 0.90, 0.86))
+    column.add_child(story_label)
+
+func _add_choice_button(caption: String, action: Callable) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.custom_minimum_size = Vector2(0, 42)
+    button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    button.add_theme_font_size_override("font_size", 16)
+    button.add_theme_color_override("font_color", Color(0.94, 0.91, 0.84))
+    var normal := StyleBoxFlat.new()
+    normal.bg_color = Color(0.13, 0.15, 0.17, 0.96)
+    normal.border_color = Color(0.42, 0.35, 0.26)
+    normal.set_border_width_all(1)
+    normal.set_corner_radius_all(3)
+    button.add_theme_stylebox_override("normal", normal)
+    button.add_theme_stylebox_override("hover", normal)
+    button.pressed.connect(action)
+    dialogue_panel.add_child(button)
+
+func _clear_dialogue() -> void:
+    qte_bar = null
+    if dialogue_panel and is_instance_valid(dialogue_panel):
+        dialogue_panel.queue_free()
+    dialogue_panel = null
+
+func _box(label: String, pos: Vector3, size: Vector3, material: Material, collision := true) -> StaticBody3D:
+    var body := StaticBody3D.new()
+    body.name = label
+    body.position = pos
+    var mesh := MeshInstance3D.new()
+    var shape_mesh := BoxMesh.new()
+    shape_mesh.size = size
+    mesh.mesh = shape_mesh
+    mesh.material_override = material
+    body.add_child(mesh)
+    if collision:
+        var col := CollisionShape3D.new()
+        var shape := BoxShape3D.new()
+        shape.size = size
+        col.shape = shape
+        body.add_child(col)
+    add_child(body)
+    return body
+
+func _mat(color: Color) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.95
+    return material
