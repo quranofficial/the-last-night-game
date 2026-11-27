@@ -1,32 +1,35 @@
 # THE LAST NIGHT — شەوی دوایین
 
-A Godot 4 first-person 3D story-survival prototype set in a fictional Kurdish mountain village.
+A cinematic 3D horror-story prototype made with Godot 4.4, set on a remote mountain road and an abandoned cabin.
 
-## Current prototype
-- First-person camera and movement
-- Keyboard controls for desktop
-- Basic mobile touch movement/look input
-- Flashlight toggle
-- Procedurally generated village blockout with stone-house silhouettes, a central lane, ridge shapes and a simple objective HUD
-- Android export preset and GitHub Actions workflow
+## Current playable chapter
+- Third-person exploration camera and character silhouette
+- Mobile touch movement/look plus keyboard controls
+- Night forest road, fog, cabin, lamps and environmental lighting
+- Story introduction with Kurdish dialogue
+- Branching choices that affect character trust and scene outcomes
+- Quick-time event (QTE) with keyboard and touch button
+- Two different chapter-ending variations
+- Android ARM64 export through GitHub Actions
 
-## Build an Android APK
+## Build Android APK
 1. Open the **Actions** tab.
 2. Select **Build THE LAST NIGHT APK**.
-3. Press **Run workflow** on the `main` branch.
-4. When the workflow finishes, download the artifact named **THE-LAST-NIGHT-Android-APK**.
-
-A push to `main` that changes game source or export settings also triggers a build.
+3. Run the workflow on `main`.
+4. Download **THE-LAST-NIGHT-Android-APK** after a successful run.
 
 ## Controls
 - WASD: move
-- Mouse: look
+- Mouse: rotate the character/camera
 - Shift: run
 - F: flashlight
-- Android: drag on the left half to move and drag on the right half to look
+- E / Space: QTE action
+- Android: left half to move, right half to look; tap story choices
 
-## Important status
-This is an early playable prototype/blockout, not a finished professional game. It does not yet contain final realistic character models, animation, voice acting, combat, complete missions, save/load, or a complete story. The Android export also requires the Godot Android export templates and Android SDK included in the build environment. Check the Actions run for the actual build result.
+## Important production status
+This is an evolving playable prototype, not a finished AAA game or a recreation of The Quarry. It now has a cinematic-horror structure, branching story choices and a QTE, but the character models are still primitive placeholders. Professional facial animation, voice acting, motion-captured performances, detailed environments, advanced camera cuts, sound design and a full-length multi-chapter story remain future production work.
+
+The goal is to develop an original horror game inspired by the cinematic storytelling format: original characters, locations, dialogue and plot.
 
 ## Target
-Android phones, with performance tuning planned for devices such as Samsung Galaxy A14.
+Android phones, with performance tuning planned for mid-range devices such as Samsung Galaxy A14.
