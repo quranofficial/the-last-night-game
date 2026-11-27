@@ -31,7 +31,7 @@ jobs:
         run: godot --headless --editor --path . --quit
 
       - name: Export Android APK
-        run: godot --headless --path . --export-release "Android" build/the_last_night.apk
+        run: godot --headless --path . --export-debug "Android" build/the_last_night.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
