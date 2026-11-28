@@ -30,6 +30,8 @@ var monster: Node3D
 var monster_attack_cooldown := 0.0
 var monster_active := false
 var prompt_label: Label
+const SAVE_PATH := "user://last_night_save.json"
+var has_saved_game := false
 
 func _ready() -> void:
     randomize()
@@ -43,6 +45,7 @@ func _ready() -> void:
     monster = get_node_or_null("UnknownFigure") as Node3D
     _create_cinematic_atmosphere()
     _create_hud()
+    has_saved_game = FileAccess.file_exists(SAVE_PATH)
     _show_title_screen()
 
 func _process(delta: float) -> void:
@@ -325,6 +328,7 @@ func _on_world_interactable(item: Node, _actor: Node) -> void:
     if objective_label:
         objective_label.text = "THE LAST NIGHT  •  بەڵگەکان %d / 4" % clue_count
     _show_notice(title, description + "\n\nبەڵگە: %d / 4" % clue_count)
+    _save_game()
     if clue_count >= 4:
         _show_notice("هەموو بەڵگەکان کۆکرانەوە", "ئێستا دەزانیت ئەو ماڵە بە تەنها نییە. دەنگەکە لە ژێرزەمینەکەوە بانگت دەکات.")
 
@@ -557,6 +561,21 @@ func _create_hud() -> void:
     ui.add_child(interact_button)
     interact_button.pressed.connect(func(): player.interact())
 
+    var save_button := Button.new()
+    save_button.text = "پاشەکەوت"
+    save_button.anchor_left = 1.0
+    save_button.anchor_right = 1.0
+    save_button.offset_left = -150
+    save_button.offset_right = -24
+    save_button.offset_top = 22
+    save_button.offset_bottom = 64
+    save_button.add_theme_font_size_override("font_size", 15)
+    ui.add_child(save_button)
+    save_button.pressed.connect(func():
+        if _save_game():
+            _show_notice("پاشەکەوت کرا", "پێشکەوتنەکەت لەسەر ئامێرەکەت پارێزرا. دەتوانیت دواتر بەبێ ئینتەرنێت بەردەوام بیت.")
+    )
+
     prompt_label = Label.new()
     prompt_label.anchor_left = 0.5
     prompt_label.anchor_right = 0.5
@@ -614,11 +633,90 @@ func _create_hud() -> void:
     ui.add_child(screen_flash)
 
 
+
+func _save_game() -> bool:
+    if not chapter_started or player == null:
+        return false
+    var position := player.global_position
+    var data := {
+        "version": 1,
+        "player_position": [position.x, position.y, position.z],
+        "player_yaw": player.rotation.y,
+        "camera_pitch": player.pitch,
+        "health": player.health,
+        "stamina": player.stamina,
+        "flashlight": player.flashlight_enabled,
+        "clues": clues_found.keys(),
+        "clue_count": clue_count,
+        "friend_trust": friend_trust,
+        "story_choice": story_choice,
+        "cabin_triggered": cabin_triggered
+    }
+    var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+    if file == null:
+        push_warning("Unable to write local save file.")
+        return false
+    file.store_string(JSON.stringify(data))
+    file.close()
+    has_saved_game = true
+    return true
+
+
+func _continue_story() -> void:
+    if not FileAccess.file_exists(SAVE_PATH):
+        _show_title_screen()
+        return
+    var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+    if file == null:
+        _show_notice("هەڵە", "فایلی پاشەکەوت نەکرایەوە.")
+        return
+    var parsed: Variant = JSON.parse_string(file.get_as_text())
+    file.close()
+    if not parsed is Dictionary or int(parsed.get("version", 0)) != 1:
+        _show_notice("فایلی پاشەکەوت", "ئەم پاشەکەوتە ناسراو نییە. تکایە یارییەکی نوێ دەست پێ بکە.")
+        return
+    var data: Dictionary = parsed
+    var saved_position: Array = data.get("player_position", [0.0, 0.0, 9.0])
+    if saved_position.size() >= 3:
+        player.global_position = Vector3(float(saved_position[0]), float(saved_position[1]), float(saved_position[2]))
+    player.rotation.y = float(data.get("player_yaw", 0.0))
+    player.pitch = float(data.get("camera_pitch", 0.0))
+    player.health = clampf(float(data.get("health", 100.0)), 0.0, 100.0)
+    player.stamina = clampf(float(data.get("stamina", 100.0)), 0.0, 100.0)
+    player.flashlight_enabled = bool(data.get("flashlight", true))
+    player.flashlight.visible = player.flashlight_enabled
+    clues_found.clear()
+    for item_id in data.get("clues", []):
+        var clue_key := str(item_id)
+        clues_found[clue_key] = true
+        var pickup := get_node_or_null("Pickup_" + clue_key)
+        if pickup:
+            pickup.queue_free()
+    clue_count = int(data.get("clue_count", clues_found.size()))
+    friend_trust = int(data.get("friend_trust", 0))
+    story_choice = int(data.get("story_choice", 0))
+    cabin_triggered = bool(data.get("cabin_triggered", false))
+    chapter_started = true
+    if objective_label:
+        objective_label.text = "THE LAST NIGHT  •  بەڵگەکان %d / 4" % clue_count
+    player.set_controls_enabled(true)
+    _clear_dialogue()
+    _show_notice("بەخێربێیتەوە", "لەو شوێنەوە بەردەوام دەبیت کە پێشتر یاریت وەستاندبوو. هەموو ئەمانە بەبێ ئینتەرنێت کار دەکەن.")
+    player.set_controls_enabled(true)
+
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_WM_CLOSE_REQUEST and chapter_started:
+        _save_game()
+
+
 func _show_title_screen() -> void:
     player.set_controls_enabled(false)
     _make_dialogue_panel()
     speaker_label.text = "A CINEMATIC HORROR STORY"
     story_label.text = "THE LAST NIGHT\nشەوی دوایین\n\nساڵی ٢٠٠٩. سێ هاوڕێ بۆ ماڵەوە دەگەڕێنەوە، بەڵام ئۆتۆمبێلەکەیان لە ڕێگای دارستانێکی داخراودا دەوەستێت. مۆبایلەکان بێ سیگناڵن و لە ناو دارستانەکەوە دەنگی کەسێک دێت کە ناویان دەزانێت...\n\nهەر بڕیارێک دەتوانێت ژیانی کەسێک بگۆڕێت."
+    if has_saved_game:
+        _add_choice_button("بەردەوامبوون لە شوێنی پێشووتر", func(): _continue_story())
     _add_choice_button("دەستپێکردنی چیرۆک", func(): _start_story())
     _add_choice_button("ڕێنمایی یاری", func(): _show_help())
 
@@ -630,7 +728,15 @@ func _show_help() -> void:
     _add_choice_button("گەڕانەوە", func(): _show_title_screen())
 
 func _start_story() -> void:
+    clues_found.clear()
+    clue_count = 0
+    friend_trust = 0
+    story_choice = 0
+    cabin_triggered = false
+    player.health = 100.0
+    player.stamina = 100.0
     chapter_started = true
+    _save_game()
     player.global_position = Vector3(0, 0, 9)
     player.set_controls_enabled(true)
     _clear_dialogue()
@@ -639,6 +745,7 @@ func _start_story() -> void:
     if is_inside_tree():
         _show_notice("ئامانج", "چوار بەڵگە لەسەر ڕێگاکە کۆبکەرەوە، پاشان بڕۆ بەرەو کۆشکی کۆن.")
         player.set_controls_enabled(true)
+        _save_game()
 
 func _begin_cabin_sequence() -> void:
     player.set_controls_enabled(false)
@@ -652,6 +759,7 @@ func _begin_cabin_sequence() -> void:
 func _choose_cabin(choice: int) -> void:
     story_choice = choice
     friend_trust += 1 if choice == 2 else 0
+    _save_game()
     _clear_dialogue()
     _make_dialogue_panel()
     speaker_label.text = "DILAN  •  QTE"
@@ -681,6 +789,7 @@ func _finish_qte(success: bool) -> void:
     _add_choice_button("بەردەوام بە", func(): _next_story_scene(success))
 
 func _next_story_scene(success: bool) -> void:
+    _save_game()
     _clear_dialogue()
     _make_dialogue_panel()
     speaker_label.text = "CHAPTER 01  •  بڕیاری کۆتایی"
@@ -692,6 +801,7 @@ func _next_story_scene(success: bool) -> void:
     _add_choice_button("هاوڕێکانت بپارێزە و هەڵبێن", func(): _show_ending(false))
 
 func _show_ending(chase: bool) -> void:
+    _save_game()
     _clear_dialogue()
     _make_dialogue_panel()
     speaker_label.text = "THE LAST NIGHT  •  کۆتایی بەشی یەکەم"
