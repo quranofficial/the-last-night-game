@@ -192,7 +192,7 @@ func interact() -> void:
     var from := camera.global_position
     var to := from + (-camera.global_transform.basis.z * interaction_distance)
     var query := PhysicsRayQueryParameters3D.create(from, to)
-    query.exclude = [self]
+    query.exclude = [get_rid()]
     query.collide_with_areas = true
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
     if hit.is_empty():
