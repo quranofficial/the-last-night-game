@@ -28,10 +28,12 @@ func _ready() -> void:
     _create_forest_road()
     _create_cabin_area()
     _create_characters()
+    _create_cinematic_atmosphere()
     _create_hud()
     _show_title_screen()
 
 func _process(delta: float) -> void:
+    _animate_characters(delta)
     var stamina_bar := ui.get_node_or_null("StaminaBar") as ProgressBar if ui else null
     if stamina_bar and player:
         stamina_bar.value = player.get_stamina()
@@ -74,6 +76,55 @@ func _create_environment() -> void:
 
     var ground_mat := _mat(Color(0.105, 0.12, 0.105))
     _box("ForestGround", Vector3(0, -0.45, -10), Vector3(WORLD_SIZE, 0.9, WORLD_SIZE), ground_mat)
+
+func _create_cinematic_atmosphere() -> void:
+    # A cold, layered atmosphere and volumetric-feeling ground haze.
+    var haze_mat := StandardMaterial3D.new()
+    haze_mat.albedo_color = Color(0.19, 0.23, 0.25, 0.16)
+    haze_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    haze_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    for i in range(7):
+        var haze := MeshInstance3D.new()
+        var haze_mesh := SphereMesh.new()
+        haze_mesh.radius = 1.0
+        haze_mesh.height = 2.0
+        haze.mesh = haze_mesh
+        haze.scale = Vector3(randf_range(5.0, 11.0), 0.32, randf_range(3.0, 7.0))
+        haze.position = Vector3(randf_range(-8.0, 8.0), 0.22, randf_range(-37.0, 18.0))
+        haze.material_override = haze_mat
+        add_child(haze)
+
+    var fill := OmniLight3D.new()
+    fill.position = Vector3(0, 2.5, -20)
+    fill.light_color = Color(0.28, 0.37, 0.48)
+    fill.light_energy = 0.24
+    fill.omni_range = 20.0
+    add_child(fill)
+
+    var particles := GPUParticles3D.new()
+    particles.name = "ForestDust"
+    particles.position = Vector3(0, 2.0, -12)
+    particles.amount = 90
+    particles.lifetime = 8.0
+    particles.emitting = true
+    var particle_mesh := SphereMesh.new()
+    particle_mesh.radius = 0.018
+    particle_mesh.height = 0.036
+    var particle_material := StandardMaterial3D.new()
+    particle_material.albedo_color = Color(0.48, 0.53, 0.56, 0.42)
+    particle_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    particles.draw_pass_1 = particle_mesh
+    var process := ParticleProcessMaterial.new()
+    process.direction = Vector3(0.2, 0.15, 0.1)
+    process.spread = 35.0
+    process.initial_velocity_min = 0.04
+    process.initial_velocity_max = 0.18
+    process.gravity = Vector3(0, 0.015, 0)
+    process.scale_min = 0.5
+    process.scale_max = 1.8
+    particles.process_material = process
+    add_child(particles)
+
 
 func _create_forest_road() -> void:
     var road := _mat(Color(0.20, 0.19, 0.16))
@@ -134,26 +185,104 @@ func _create_characters() -> void:
     _make_character("UnknownFigure", Vector3(-1.0, 0, -36), Color(0.025, 0.03, 0.035), Color(0.02, 0.025, 0.03))
 
 func _make_character(label: String, pos: Vector3, clothes: Color, skin_color: Color) -> void:
+    # Layered, articulated character model built from detailed meshes.
     var root := Node3D.new()
     root.name = label
     root.position = pos
     add_child(root)
-    var torso := MeshInstance3D.new()
-    var torso_mesh := CapsuleMesh.new()
-    torso_mesh.radius = 0.38
-    torso_mesh.height = 1.35
-    torso.mesh = torso_mesh
-    torso.position.y = 0.85
-    torso.material_override = _mat(clothes)
-    root.add_child(torso)
-    var head := MeshInstance3D.new()
-    var head_mesh := SphereMesh.new()
-    head_mesh.radius = 0.23
-    head_mesh.height = 0.46
-    head.mesh = head_mesh
-    head.position.y = 1.72
-    head.material_override = _mat(skin_color)
-    root.add_child(head)
+
+    var skin := _mat(skin_color)
+    var fabric := _fabric_mat(clothes, 0.72)
+    var dark_fabric := _fabric_mat(clothes.darkened(0.38), 0.88)
+    var boot_mat := _mat(Color(0.035, 0.032, 0.03))
+    var hair_mat := _mat(Color(0.035, 0.026, 0.022) if label != "UnknownFigure" else Color(0.008, 0.01, 0.012))
+
+    _character_mesh(root, "Torso", CapsuleMesh.new(), Vector3(0, 0.94, 0), Vector3(0.78, 1.42, 0.48), fabric)
+    _character_mesh(root, "ChestLayer", SphereMesh.new(), Vector3(0, 1.15, -0.015), Vector3(0.78, 0.72, 0.5), dark_fabric)
+    _character_mesh(root, "Neck", CylinderMesh.new(), Vector3(0, 1.72, 0), Vector3(0.19, 0.22, 0.19), skin)
+    _character_mesh(root, "Head", SphereMesh.new(), Vector3(0, 1.96, 0), Vector3(0.43, 0.52, 0.39), skin)
+    _character_mesh(root, "HairCap", SphereMesh.new(), Vector3(0, 2.16, -0.025), Vector3(0.46, 0.31, 0.42), hair_mat)
+    _character_mesh(root, "HairBack", SphereMesh.new(), Vector3(0, 1.98, 0.19), Vector3(0.39, 0.45, 0.22), hair_mat)
+
+    # Face: brows, eyes, nose and mouth are separate meshes for readable close-ups.
+    var eye_mat := _mat(Color(0.012, 0.014, 0.016))
+    var eye_glint := _mat(Color(0.72, 0.76, 0.72))
+    for side in [-1.0, 1.0]:
+        _character_mesh(root, "Eye", SphereMesh.new(), Vector3(side * 0.105, 2.005, -0.345), Vector3(0.075, 0.045, 0.035), eye_mat)
+        _character_mesh(root, "EyeGlint", SphereMesh.new(), Vector3(side * 0.105 - 0.018, 2.02, -0.375), Vector3(0.018, 0.014, 0.01), eye_glint)
+        _character_mesh(root, "Brow", BoxMesh.new(), Vector3(side * 0.11, 2.105, -0.345), Vector3(0.14, 0.035, 0.045), hair_mat)
+    _character_mesh(root, "Nose", SphereMesh.new(), Vector3(0, 1.94, -0.39), Vector3(0.075, 0.11, 0.07), skin)
+    _character_mesh(root, "Mouth", BoxMesh.new(), Vector3(0, 1.82, -0.365), Vector3(0.12, 0.018, 0.025), _mat(Color(0.12, 0.045, 0.04)))
+
+    # Shoulder pads, articulated arms, hands and legs.
+    for side in [-1.0, 1.0]:
+        _character_mesh(root, "Shoulder", SphereMesh.new(), Vector3(side * 0.43, 1.39, 0), Vector3(0.27, 0.27, 0.27), fabric)
+        var arm_pivot := Node3D.new()
+        arm_pivot.name = "ArmPivot"
+        arm_pivot.position = Vector3(side * 0.48, 1.36, 0)
+        root.add_child(arm_pivot)
+        _character_mesh(arm_pivot, "UpperArm", CapsuleMesh.new(), Vector3(0, -0.27, 0), Vector3(0.22, 0.66, 0.22), fabric)
+        _character_mesh(arm_pivot, "Forearm", CapsuleMesh.new(), Vector3(0, -0.69, -0.015), Vector3(0.18, 0.53, 0.18), dark_fabric)
+        _character_mesh(arm_pivot, "Hand", SphereMesh.new(), Vector3(0, -0.98, -0.025), Vector3(0.16, 0.19, 0.14), skin)
+        if label != "UnknownFigure":
+            var leg_pivot := Node3D.new()
+            leg_pivot.name = "LegPivot"
+            leg_pivot.position = Vector3(side * 0.2, 0.52, 0)
+            root.add_child(leg_pivot)
+            _character_mesh(leg_pivot, "Thigh", CapsuleMesh.new(), Vector3(0, -0.25, 0), Vector3(0.25, 0.72, 0.27), dark_fabric)
+            _character_mesh(leg_pivot, "Shin", CapsuleMesh.new(), Vector3(0, -0.67, 0), Vector3(0.19, 0.57, 0.2), fabric)
+            _character_mesh(leg_pivot, "Boot", BoxMesh.new(), Vector3(0, -1.0, -0.09), Vector3(0.28, 0.19, 0.43), boot_mat)
+
+    if label == "Mira":
+        _character_mesh(root, "HairStrand", CapsuleMesh.new(), Vector3(-0.28, 1.92, 0.02), Vector3(0.12, 0.55, 0.13), hair_mat)
+        _character_mesh(root, "Scarf", TorusMesh.new(), Vector3(0, 1.69, 0), Vector3(0.24, 0.12, 0.24), _mat(Color(0.32, 0.075, 0.065)))
+    elif label == "Dilan":
+        _character_mesh(root, "JacketZip", BoxMesh.new(), Vector3(0, 1.1, -0.26), Vector3(0.018, 0.85, 0.018), _mat(Color(0.48, 0.43, 0.34)))
+    else:
+        # The silhouette is deliberately obscured; only its eyes catch the flashlight.
+        _character_mesh(root, "Cloak", SphereMesh.new(), Vector3(0, 1.0, 0.02), Vector3(0.78, 1.35, 0.58), _mat(Color(0.008, 0.012, 0.014)))
+        for side in [-1.0, 1.0]:
+            _character_mesh(root, "DistantEye", SphereMesh.new(), Vector3(side * 0.105, 2.0, -0.36), Vector3(0.055, 0.025, 0.02), _mat(Color(0.58, 0.025, 0.012)))
+
+    root.set_meta("animated_character", true)
+    root.set_meta("character_seed", float(pos.x + pos.z))
+
+
+func _character_mesh(parent: Node3D, label: String, mesh_resource: Resource, pos: Vector3, dimensions: Vector3, material: Material) -> MeshInstance3D:
+    var instance := MeshInstance3D.new()
+    instance.name = label
+    instance.mesh = mesh_resource
+    instance.position = pos
+    instance.scale = dimensions
+    instance.material_override = material
+    parent.add_child(instance)
+    return instance
+
+
+func _fabric_mat(base: Color, roughness_value: float) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = base
+    material.roughness = roughness_value
+    material.metallic = 0.0
+    material.normal_enabled = true
+    material.normal_scale = 0.22
+    return material
+
+
+func _animate_characters(delta: float) -> void:
+    for character in get_children():
+        if not character is Node3D or not character.has_meta("animated_character"):
+            continue
+        var seed_value: float = character.get_meta("character_seed")
+        var phase := Time.get_ticks_msec() * 0.001 + seed_value
+        var is_monster := character.name == "UnknownFigure"
+        character.rotation.y = sin(phase * (0.32 if is_monster else 0.7)) * (0.035 if is_monster else 0.07)
+        for child in character.get_children():
+            if child.name == "ArmPivot":
+                child.rotation.x = sin(phase * 1.1 + child.position.x) * (0.035 if is_monster else 0.09)
+                child.rotation.z = child.position.x * 0.08
+            elif child.name == "LegPivot":
+                child.rotation.x = sin(phase * 0.8 + child.position.x) * 0.025
 
 func _create_hud() -> void:
     var layer := get_node_or_null("CanvasLayer") as CanvasLayer
