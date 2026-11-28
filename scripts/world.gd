@@ -202,7 +202,7 @@ func _create_cabin_area() -> void:
         _box("FencePost", Vector3(x, 0.65, -14.0), Vector3(0.16, 1.3, 0.16), wood, false)
 
 func _update_interaction_prompt() -> void:
-    if not prompt_label or not player or not player.controls_enabled:
+    if not prompt_label or not player or not bool(player.get("controls_enabled")):
         if prompt_label:
             prompt_label.text = ""
         return
