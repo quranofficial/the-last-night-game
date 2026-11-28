@@ -20,9 +20,11 @@ var friend_trust := 0
 var ending_unlocked := false
 var story_stage := 0
 var ui_font := 18
+var surface_texture: Texture2D
 
 func _ready() -> void:
     randomize()
+    surface_texture = _build_surface_texture()
     player = get_node("../Player") as CharacterBody3D
     _create_environment()
     _create_forest_road()
@@ -259,10 +261,28 @@ func _character_mesh(parent: Node3D, label: String, mesh_resource: Resource, pos
     return instance
 
 
+func _build_surface_texture() -> Texture2D:
+    # Small seamless-looking procedural grain used across wood, fabric and ground.
+    var noise := FastNoiseLite.new()
+    noise.seed = 90210
+    noise.frequency = 0.075
+    noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+    var image := Image.create(128, 128, false, Image.FORMAT_RGB8)
+    for y in range(128):
+        for x in range(128):
+            var n := noise.get_noise_2d(float(x), float(y))
+            var grain := clampf(0.48 + n * 0.24, 0.12, 0.88)
+            var fine := float((x * 17 + y * 31) % 11) / 180.0
+            image.set_pixel(x, y, Color(grain + fine, grain + fine, grain + fine))
+    var texture := ImageTexture.create_from_image(image)
+    return texture
+
+
 func _fabric_mat(base: Color, roughness_value: float) -> StandardMaterial3D:
     var material := StandardMaterial3D.new()
     material.albedo_color = base
     material.roughness = roughness_value
+    material.albedo_texture = surface_texture
     material.metallic = 0.0
     material.normal_enabled = true
     material.normal_scale = 0.22
@@ -544,4 +564,6 @@ func _mat(color: Color) -> StandardMaterial3D:
     var material := StandardMaterial3D.new()
     material.albedo_color = color
     material.roughness = 0.95
+    if surface_texture:
+        material.albedo_texture = surface_texture
     return material
