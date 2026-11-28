@@ -51,7 +51,13 @@ func _process(delta: float) -> void:
             qte_bar.value = maxf(0.0, qte_time / 2.6 * 100.0)
         if qte_time <= 0.0:
             _finish_qte(false)
-    if chapter_started and not cabin_triggered and player:
+    if health_bar and player:
+        health_bar.value = player.get_health()
+    if screen_flash and screen_flash.color.a > 0.0:
+        var flash_color := screen_flash.color
+        flash_color.a = move_toward(flash_color.a, 0.0, delta * 1.8)
+        screen_flash.color = flash_color
+    if chapter_started and not cabin_triggered and player and clue_count >= 4:
         if player.global_position.distance_to(Vector3(0, 0, -18)) < 5.0:
             cabin_triggered = true
             _begin_cabin_sequence()
@@ -191,7 +197,7 @@ func _create_story_items() -> void:
     _make_pickup("cassette", "تۆماری دەنگی", Vector3(1.3, 0.28, 3.0), Color(0.18, 0.12, 0.08), "کاسێتێکی کۆنە؛ دەنگی میرا تێیدایە، بەڵام ئەو دەنگە پێش لەدایکبوونی ئەو تۆمار کراوە!")
     _make_pickup("photo", "وێنەی خێزان", Vector3(-2.2, 0.22, -5.0), Color(0.42, 0.34, 0.22), "وێنەکە میرا و دیلان پیشان دەدات... لەگەڵ کەسێکی سێیەم کە هیچ کامیان نایناسن.")
     _make_pickup("key", "کلیلە زەنگاوەکە", Vector3(2.0, 0.18, -13.5), Color(0.52, 0.36, 0.12), "لەسەر کلیلیەکە نووسراوە: ژێرزەمین — ٠٣:١٧")
-    _make_pickup("note", "نامەی خوێناوی", Vector3(-3.2, 0.2, -20.0), Color(0.34, 0.045, 0.035), "ئەگەر دەنگی خۆت بانگی کردیت، وەڵامی مەدەوە.")
+    _make_pickup("note", "نامەی خوێناوی", Vector3(-3.2, 0.2, -16.0), Color(0.34, 0.045, 0.035), "ئەگەر دەنگی خۆت بانگی کردیت، وەڵامی مەدەوە.")
 
 func _make_pickup(item_id: String, title: String, pos: Vector3, tint: Color, description: String) -> void:
     var body := _box("Pickup_" + item_id, pos, Vector3(0.42, 0.16, 0.32), _mat(tint), true)
@@ -236,9 +242,11 @@ func _trigger_forest_scare() -> void:
     if screen_flash:
         screen_flash.color = Color(0.55, 0.015, 0.01, 0.48)
     if player:
-        player.camera.fov = 84.0
-        var tween := create_tween()
-        tween.tween_property(player.camera, "fov", 78.0, 0.65)
+        var scare_camera := player.get_node_or_null("Head/Camera3D") as Camera3D
+        if scare_camera:
+            scare_camera.fov = 84.0
+            var tween := create_tween()
+            tween.tween_property(scare_camera, "fov", 78.0, 0.65)
     if objective_label:
         objective_label.text = "هەست دەکەیت شتێک لە پشتتەوەیە..."
 
@@ -510,7 +518,7 @@ func _start_story() -> void:
     _show_notice("بەشی ١ — ڕێگای بێدەنگ", "میرا: «ئەوە دەنگی کێ بوو؟»\nدیلان: «هیچ کەسێک نابێت لەم کاتەدا لێرە بێت. پێویستە پەناگەیەک بدۆزینەوە.»\nلە دوورەوە چرایەک سێ جار دەکوژێتەوە...")
     await get_tree().create_timer(4.0).timeout
     if is_inside_tree():
-        _show_notice("ئامانج", "سێ بەڵگە لەسەر ڕێگاکە کۆبکەرەوە، پاشان بڕۆ بەرەو کۆشکی کۆن.")
+        _show_notice("ئامانج", "چوار بەڵگە لەسەر ڕێگاکە کۆبکەرەوە، پاشان بڕۆ بەرەو کۆشکی کۆن.")
         player.set_controls_enabled(true)
 
 func _begin_cabin_sequence() -> void:
