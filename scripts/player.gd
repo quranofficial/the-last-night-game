@@ -2,12 +2,16 @@ extends CharacterBody3D
 
 @export var walk_speed: float = 3.2
 @export var sprint_speed: float = 5.4
+@export var crouch_speed: float = 1.65
 @export var gravity: float = 18.0
 @export var touch_look_sensitivity: float = 0.0035
 @export var acceleration: float = 12.0
+@export var interaction_distance: float = 3.2
 
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var flashlight: SpotLight3D = $Head/Flashlight
+@onready var head: Node3D = $Head
+@onready var collision_shape: CollisionShape3D = $CollisionShape3D
 
 var move_axis := Vector2.ZERO
 var left_touch_id := -1
@@ -18,9 +22,13 @@ var pitch := 0.0
 var flashlight_enabled := true
 var controls_enabled := true
 var mobile_sprint := false
+var mobile_crouch := false
 var stamina := 100.0
 var bob_time := 0.0
 var base_camera_height := 0.0
+var crouching := false
+var health := 100.0
+var interaction_cooldown := 0.0
 
 func _ready() -> void:
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -31,12 +39,12 @@ func _ready() -> void:
     _bind_key("sprint", KEY_SHIFT)
     _bind_key("flashlight", KEY_F)
     _bind_key("interact", KEY_E)
+    _bind_key("crouch", KEY_C)
     _create_player_visual()
     _setup_camera()
-    base_camera_height = camera.position.y
+    base_camera_height = head.position.y
 
 func _create_player_visual() -> void:
-    # First-person player: keep the body for collisions, but hide its own mesh.
     var body_mesh := MeshInstance3D.new()
     body_mesh.name = "CharacterBodyVisual"
     var capsule := CapsuleMesh.new()
@@ -52,8 +60,7 @@ func _create_player_visual() -> void:
     add_child(body_mesh)
 
 func _setup_camera() -> void:
-    # True first-person camera: no artificial camera offset behind the player.
-    camera.position = Vector3(0, 0, 0)
+    camera.position = Vector3.ZERO
     camera.rotation = Vector3.ZERO
     camera.fov = 78.0
     camera.current = true
@@ -73,12 +80,17 @@ func _unhandled_input(event: InputEvent) -> void:
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     elif event is InputEventKey and event.pressed and event.keycode == KEY_F:
         toggle_flashlight()
+    elif event is InputEventKey and event.pressed and event.keycode == KEY_E:
+        interact()
+    elif event is InputEventKey and event.pressed and event.keycode == KEY_C:
+        set_crouching(not crouching)
     elif event is InputEventScreenTouch:
         _screen_touch(event)
     elif event is InputEventScreenDrag:
         _screen_drag(event)
 
 func _physics_process(delta: float) -> void:
+    interaction_cooldown = maxf(0.0, interaction_cooldown - delta)
     if not is_on_floor():
         velocity.y -= gravity * delta
     else:
@@ -99,30 +111,33 @@ func _physics_process(delta: float) -> void:
     var direction := (global_transform.basis.x * axis.x + global_transform.basis.z * axis.y).normalized()
 
     var wants_run := mobile_sprint or Input.is_action_pressed("sprint")
-    var running := wants_run and stamina > 1.0 and axis.length() > 0.1
+    var running := wants_run and stamina > 1.0 and axis.length() > 0.1 and not crouching
     if running:
-        stamina = maxf(0.0, stamina - 24.0 * delta)
+        stamina = maxf(0.0, stamina - 22.0 * delta)
     else:
-        stamina = minf(100.0, stamina + 15.0 * delta)
-    var speed := sprint_speed if running else walk_speed
+        stamina = minf(100.0, stamina + 13.0 * delta)
 
+    var speed := crouch_speed if crouching else (sprint_speed if running else walk_speed)
     var target_x := direction.x * speed
     var target_z := direction.z * speed
     velocity.x = move_toward(velocity.x, target_x, acceleration * delta)
     velocity.z = move_toward(velocity.z, target_z, acceleration * delta)
 
     if axis.length() > 0.1:
-        bob_time += delta * (11.0 if running else 7.0)
+        bob_time += delta * (12.0 if running else (4.0 if crouching else 7.0))
     else:
         bob_time = 0.0
     move_and_slide()
 
 func _process(delta: float) -> void:
-    if camera:
-        camera.rotation.x = pitch
-        var moving := Vector2(velocity.x, velocity.z).length() > 0.25
-        var bob := sin(bob_time) * (0.035 if moving else 0.0)
-        camera.position.y = lerpf(camera.position.y, base_camera_height + bob, minf(1.0, delta * 9.0))
+    camera.rotation.x = pitch
+    var moving := Vector2(velocity.x, velocity.z).length() > 0.25
+    var bob := sin(bob_time) * (0.035 if moving and not crouching else 0.012 if moving else 0.0)
+    camera.position.y = lerpf(camera.position.y, bob, minf(1.0, delta * 9.0))
+    if Input.is_action_just_pressed("interact"):
+        interact()
+    if Input.is_action_just_pressed("crouch"):
+        set_crouching(not crouching)
 
 func _look(amount: Vector2) -> void:
     yaw -= amount.x
@@ -158,6 +173,44 @@ func toggle_flashlight() -> void:
 func set_mobile_sprint(value: bool) -> void:
     mobile_sprint = value
 
+func set_mobile_crouch(value: bool) -> void:
+    mobile_crouch = value
+    set_crouching(value)
+
+func set_crouching(value: bool) -> void:
+    if crouching == value:
+        return
+    crouching = value
+    var capsule := collision_shape.shape as CapsuleShape3D
+    if capsule:
+        capsule.height = 1.12 if crouching else 1.8
+        collision_shape.position.y = 0.56 if crouching else 0.9
+    var target_height := base_camera_height - 0.48 if crouching else base_camera_height
+    var tween := create_tween()
+    tween.tween_property(head, "position:y", target_height, 0.18)
+
+func interact() -> void:
+    if interaction_cooldown > 0.0 or not controls_enabled:
+        return
+    interaction_cooldown = 0.28
+    var from := camera.global_position
+    var to := from + (-camera.global_transform.basis.z * interaction_distance)
+    var query := PhysicsRayQueryParameters3D.create(from, to)
+    query.exclude = [self]
+    query.collide_with_areas = true
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    if hit.is_empty():
+        return
+    var target: Object = hit.get("collider")
+    if target and target.has_method("interact"):
+        target.interact(self)
+
+func take_damage(amount: float) -> void:
+    health = clampf(health - amount, 0.0, 100.0)
+
+func get_health() -> float:
+    return health
+
 func get_stamina() -> float:
     return stamina
 
@@ -166,6 +219,7 @@ func set_controls_enabled(value: bool) -> void:
     if not value:
         move_axis = Vector2.ZERO
         mobile_sprint = false
+        mobile_crouch = false
 
 func _bind_key(action: String, key: Key) -> void:
     if not InputMap.has_action(action):
