@@ -264,6 +264,11 @@ func _update_monster(delta: float) -> void:
         player.take_damage(12.0)
         if screen_flash:
             screen_flash.color = Color(0.58, 0.015, 0.01, 0.55)
+        var hit_camera := player.get_node_or_null("Head/Camera3D") as Camera3D
+        if hit_camera:
+            hit_camera.fov = 86.0
+            var hit_tween := create_tween()
+            hit_tween.tween_property(hit_camera, "fov", 78.0, 0.35)
         if objective_label:
             objective_label.text = "ئاگاداربە! ئەو شتە گەیشتە پێت!"
         if player.get_health() <= 0.0:
