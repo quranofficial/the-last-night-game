@@ -96,7 +96,7 @@ func _physics_process(delta: float) -> void:
     )
     var axis := move_axis if move_axis.length() > 0.05 else keyboard
     axis = axis.limit_length(1.0)
-    var direction := (global_transform.basis.x * axis.x - global_transform.basis.z * axis.y).normalized()
+    var direction := (global_transform.basis.x * axis.x + global_transform.basis.z * axis.y).normalized()
 
     var wants_run := mobile_sprint or Input.is_action_pressed("sprint")
     var running := wants_run and stamina > 1.0 and axis.length() > 0.1
