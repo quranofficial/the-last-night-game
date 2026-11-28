@@ -672,7 +672,7 @@ func _continue_story() -> void:
         return
     var parsed: Variant = JSON.parse_string(file.get_as_text())
     file.close()
-    if not parsed is Dictionary or int(parsed.get("version", 0)) != 1:
+    if typeof(parsed) != TYPE_DICTIONARY or int(parsed.get("version", 0)) != 1:
         _show_notice("فایلی پاشەکەوت", "ئەم پاشەکەوتە ناسراو نییە. تکایە یارییەکی نوێ دەست پێ بکە.")
         return
     var data: Dictionary = parsed
@@ -696,6 +696,10 @@ func _continue_story() -> void:
     friend_trust = int(data.get("friend_trust", 0))
     story_choice = int(data.get("story_choice", 0))
     cabin_triggered = bool(data.get("cabin_triggered", false))
+    if cabin_triggered:
+        var saved_door := get_node_or_null("CabinDoor")
+        if saved_door and saved_door.has_method("open_door"):
+            saved_door.open_door()
     chapter_started = true
     if objective_label:
         objective_label.text = "THE LAST NIGHT  •  بەڵگەکان %d / 4" % clue_count
@@ -706,7 +710,7 @@ func _continue_story() -> void:
 
 
 func _notification(what: int) -> void:
-    if what == NOTIFICATION_WM_CLOSE_REQUEST and chapter_started:
+    if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and chapter_started:
         _save_game()
 
 
