@@ -3,7 +3,8 @@ extends CharacterBody3D
 @export var walk_speed: float = 3.2
 @export var sprint_speed: float = 5.4
 @export var gravity: float = 18.0
-@export var touch_look_sensitivity: float = 0.004
+@export var touch_look_sensitivity: float = 0.0035
+@export var acceleration: float = 12.0
 
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var flashlight: SpotLight3D = $Head/Flashlight
@@ -13,10 +14,13 @@ var left_touch_id := -1
 var right_touch_id := -1
 var left_origin := Vector2.ZERO
 var yaw := 0.0
-var pitch := -0.12
+var pitch := 0.0
 var flashlight_enabled := true
 var controls_enabled := true
 var mobile_sprint := false
+var stamina := 100.0
+var bob_time := 0.0
+var base_camera_height := 0.0
 
 func _ready() -> void:
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -29,8 +33,10 @@ func _ready() -> void:
     _bind_key("interact", KEY_E)
     _create_player_visual()
     _setup_camera()
+    base_camera_height = camera.position.y
 
 func _create_player_visual() -> void:
+    # First-person player: keep the body for collisions, but hide its own mesh.
     var body_mesh := MeshInstance3D.new()
     body_mesh.name = "CharacterBodyVisual"
     var capsule := CapsuleMesh.new()
@@ -42,27 +48,21 @@ func _create_player_visual() -> void:
     coat.albedo_color = Color(0.12, 0.15, 0.17)
     coat.roughness = 0.92
     body_mesh.material_override = coat
+    body_mesh.visible = false
     add_child(body_mesh)
-    var head_mesh := MeshInstance3D.new()
-    var head_shape := SphereMesh.new()
-    head_shape.radius = 0.22
-    head_shape.height = 0.44
-    head_mesh.mesh = head_shape
-    head_mesh.position = Vector3(0, 1.82, 0)
-    var skin := StandardMaterial3D.new()
-    skin.albedo_color = Color(0.42, 0.34, 0.27)
-    head_mesh.material_override = skin
-    add_child(head_mesh)
 
 func _setup_camera() -> void:
-    camera.position = Vector3(0, 2.25, 5.2)
-    camera.rotation = Vector3(pitch, 0, 0)
-    camera.fov = 62.0
-    flashlight.position = Vector3(0.25, 1.75, 0.0)
-    flashlight.rotation = Vector3(-0.12, 0, 0)
-    flashlight.spot_range = 19.0
-    flashlight.spot_angle = 42.0
-    flashlight.light_energy = 2.0
+    # True first-person camera: no artificial camera offset behind the player.
+    camera.position = Vector3(0, 0, 0)
+    camera.rotation = Vector3.ZERO
+    camera.fov = 78.0
+    camera.current = true
+    flashlight.position = Vector3(0.22, -0.16, -0.12)
+    flashlight.rotation = Vector3(-0.04, 0, 0)
+    flashlight.spot_range = 23.0
+    flashlight.spot_angle = 39.0
+    flashlight.light_energy = 2.1
+    flashlight.shadow_enabled = true
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -81,37 +81,52 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
     if not is_on_floor():
         velocity.y -= gravity * delta
+    else:
+        velocity.y = minf(velocity.y, 0.0)
+
     if not controls_enabled:
-        velocity.x = move_toward(velocity.x, 0.0, 10.0 * delta)
-        velocity.z = move_toward(velocity.z, 0.0, 10.0 * delta)
+        velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
+        velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
         move_and_slide()
         return
+
     var keyboard := Vector2(
         Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
         Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
     )
     var axis := move_axis if move_axis.length() > 0.05 else keyboard
     axis = axis.limit_length(1.0)
-    var camera_forward := -global_transform.basis.z
-    var camera_right := global_transform.basis.x
-    var direction := (camera_right * axis.x + camera_forward * -axis.y).normalized()
-    var running := mobile_sprint or Input.is_action_pressed("sprint")
+    var direction := (global_transform.basis.x * axis.x - global_transform.basis.z * axis.y).normalized()
+
+    var wants_run := mobile_sprint or Input.is_action_pressed("sprint")
+    var running := wants_run and stamina > 1.0 and axis.length() > 0.1
+    if running:
+        stamina = maxf(0.0, stamina - 24.0 * delta)
+    else:
+        stamina = minf(100.0, stamina + 15.0 * delta)
     var speed := sprint_speed if running else walk_speed
-    velocity.x = direction.x * speed
-    velocity.z = direction.z * speed
-    if direction.length() > 0.1:
-        var target_yaw := atan2(-direction.x, -direction.z)
-        rotation.y = lerp_angle(rotation.y, target_yaw, 7.0 * delta)
+
+    var target_x := direction.x * speed
+    var target_z := direction.z * speed
+    velocity.x = move_toward(velocity.x, target_x, acceleration * delta)
+    velocity.z = move_toward(velocity.z, target_z, acceleration * delta)
+
+    if axis.length() > 0.1:
+        bob_time += delta * (11.0 if running else 7.0)
+    else:
+        bob_time = 0.0
     move_and_slide()
 
 func _process(delta: float) -> void:
     if camera:
         camera.rotation.x = pitch
-        camera.position = camera.position.lerp(Vector3(0, 2.25, 5.2), minf(1.0, delta * 5.0))
+        var moving := Vector2(velocity.x, velocity.z).length() > 0.25
+        var bob := sin(bob_time) * (0.035 if moving else 0.0)
+        camera.position.y = lerpf(camera.position.y, base_camera_height + bob, minf(1.0, delta * 9.0))
 
 func _look(amount: Vector2) -> void:
     yaw -= amount.x
-    pitch = clampf(pitch - amount.y, -0.38, 0.20)
+    pitch = clampf(pitch - amount.y, -1.18, 0.92)
     rotation.y = yaw
 
 func _screen_touch(event: InputEventScreenTouch) -> void:
@@ -132,7 +147,7 @@ func _screen_touch(event: InputEventScreenTouch) -> void:
 
 func _screen_drag(event: InputEventScreenDrag) -> void:
     if event.index == left_touch_id:
-        move_axis = ((event.position - left_origin) / 72.0).limit_length(1.0)
+        move_axis = ((event.position - left_origin) / 76.0).limit_length(1.0)
     elif event.index == right_touch_id:
         _look(event.relative * touch_look_sensitivity)
 
@@ -140,10 +155,17 @@ func toggle_flashlight() -> void:
     flashlight_enabled = not flashlight_enabled
     flashlight.visible = flashlight_enabled
 
+func set_mobile_sprint(value: bool) -> void:
+    mobile_sprint = value
+
+func get_stamina() -> float:
+    return stamina
+
 func set_controls_enabled(value: bool) -> void:
     controls_enabled = value
     if not value:
         move_axis = Vector2.ZERO
+        mobile_sprint = false
 
 func _bind_key(action: String, key: Key) -> void:
     if not InputMap.has_action(action):
