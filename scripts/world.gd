@@ -190,16 +190,44 @@ func _create_cabin_area() -> void:
     var wall := _mat(Color(0.22, 0.20, 0.18))
     var roof := _mat(Color(0.065, 0.07, 0.075))
     var wood := _mat(Color(0.09, 0.055, 0.035))
-    _box("OldCabin", Vector3(0, 2.2, -23), Vector3(10, 4.4, 8), wall)
-    _box("CabinRoof", Vector3(0, 4.65, -23), Vector3(10.8, 0.45, 8.8), roof)
-    _box("CabinDoor", Vector3(0, 1.15, -18.94), Vector3(1.5, 2.3, 0.18), wood, false)
-    for x in [-3.0, 3.0]:
-        _box("CabinWindow", Vector3(x, 2.35, -18.88), Vector3(1.25, 1.0, 0.12), _mat(Color(0.025, 0.045, 0.055)), false)
+    var floor_mat := _mat(Color(0.12, 0.105, 0.085))
+    # Separate wall sections leave a real doorway and walkable interior.
+    _box("CabinFloor", Vector3(0, -0.12, -23), Vector3(10, 0.24, 8), floor_mat)
+    _box("CabinBackWall", Vector3(0, 2.2, -27), Vector3(10, 4.4, 0.3), wall)
+    _box("CabinLeftWall", Vector3(-4.85, 2.2, -23), Vector3(0.3, 4.4, 8), wall)
+    _box("CabinRightWall", Vector3(4.85, 2.2, -23), Vector3(0.3, 4.4, 8), wall)
+    _box("CabinFrontLeft", Vector3(-3.15, 2.2, -19), Vector3(3.7, 4.4, 0.3), wall)
+    _box("CabinFrontRight", Vector3(3.15, 2.2, -19), Vector3(3.7, 4.4, 0.3), wall)
+    _box("CabinDoorHeader", Vector3(0, 4.05, -19), Vector3(2.6, 0.7, 0.3), wall)
+    _box("CabinRoof", Vector3(0, 4.55, -23), Vector3(10.8, 0.45, 8.8), roof)
+    var door := _box("CabinDoor", Vector3(0, 1.15, -18.88), Vector3(1.5, 2.3, 0.18), wood, true)
+    door.set_script(load("res://scripts/door.gd"))
+    for x in [-3.15, 3.15]:
+        _box("CabinWindow", Vector3(x, 2.35, -18.78), Vector3(1.1, 1.0, 0.08), _mat(Color(0.025, 0.045, 0.055)), false)
     _box("Porch", Vector3(0, 0.15, -17.4), Vector3(6, 0.3, 2.6), wood)
-    # Broken fence and scattered props around the cabin.
+    _box("CabinTable", Vector3(-2.1, 0.85, -24.2), Vector3(1.8, 0.16, 1.0), wood, true)
+    _box("CabinCabinet", Vector3(3.55, 1.2, -25.2), Vector3(1.1, 2.4, 0.8), wood, true)
+    _box("BasementHatch", Vector3(0.6, 0.015, -24.8), Vector3(1.6, 0.08, 1.4), _mat(Color(0.045, 0.035, 0.028)), false)
+    var cabin_light := OmniLight3D.new()
+    cabin_light.position = Vector3(0, 3.2, -23)
+    cabin_light.light_color = Color(0.72, 0.39, 0.2)
+    cabin_light.light_energy = 0.38
+    cabin_light.omni_range = 9.0
+    add_child(cabin_light)
     for i in range(8):
         var x := -8.0 + float(i) * 2.0
         _box("FencePost", Vector3(x, 0.65, -14.0), Vector3(0.16, 1.3, 0.16), wood, false)
+
+
+func _on_cabin_door_interact(door: Node, _actor: Node) -> void:
+    if clue_count < 4:
+        _show_notice("دەرگای داخراو", "هێشتا هەموو بەڵگەکانت نەدۆزیوەتەوە. پێویستە پێش چوونەژوورەوە نهێنییەکان بدۆزیتەوە.")
+        return
+    if door.has_method("open_door"):
+        door.open_door()
+    _show_notice("کۆشکی کۆن", "دەرگاکە دەکرێتەوە. بۆنی خاک و خوێنی کۆن لە ناوەوەیە. لە ژێر زەوییەکەوە سێ جار دەنگێک دەکەوێت...")
+    objective_label.text = "ئامانج: پشکنینی ژێرزەمین"
+
 
 func _update_interaction_prompt() -> void:
     if not prompt_label or not player or not bool(player.get("controls_enabled")):
