@@ -1,6 +1,7 @@
 extends StaticBody3D
 
 var is_open := false
+var display_name := "دەرگای کۆشکی کۆن"
 
 func interact(actor: Node) -> void:
     var world := get_parent()
