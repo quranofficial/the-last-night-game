@@ -80,10 +80,6 @@ func _unhandled_input(event: InputEvent) -> void:
         Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     elif event is InputEventKey and event.pressed and event.keycode == KEY_F:
         toggle_flashlight()
-    elif event is InputEventKey and event.pressed and event.keycode == KEY_E:
-        interact()
-    elif event is InputEventKey and event.pressed and event.keycode == KEY_C:
-        set_crouching(not crouching)
     elif event is InputEventScreenTouch:
         _screen_touch(event)
     elif event is InputEventScreenDrag:
