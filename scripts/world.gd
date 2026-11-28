@@ -26,6 +26,10 @@ var clue_count := 0
 var health_bar: ProgressBar
 var screen_flash: ColorRect
 var scare_cooldown := 0.0
+var monster: Node3D
+var monster_attack_cooldown := 0.0
+var monster_active := false
+var prompt_label: Label
 
 func _ready() -> void:
     randomize()
@@ -36,12 +40,16 @@ func _ready() -> void:
     _create_cabin_area()
     _create_story_items()
     _create_characters()
+    monster = get_node_or_null("UnknownFigure") as Node3D
     _create_cinematic_atmosphere()
     _create_hud()
     _show_title_screen()
 
 func _process(delta: float) -> void:
     _animate_characters(delta)
+    _update_monster(delta)
+    _update_interaction_prompt()
+    monster_attack_cooldown = maxf(0.0, monster_attack_cooldown - delta)
     var stamina_bar := ui.get_node_or_null("StaminaBar") as ProgressBar if ui else null
     if stamina_bar and player:
         stamina_bar.value = player.get_stamina()
@@ -192,6 +200,59 @@ func _create_cabin_area() -> void:
     for i in range(8):
         var x := -8.0 + float(i) * 2.0
         _box("FencePost", Vector3(x, 0.65, -14.0), Vector3(0.16, 1.3, 0.16), wood, false)
+
+func _update_interaction_prompt() -> void:
+    if not prompt_label or not player or not player.controls_enabled:
+        if prompt_label:
+            prompt_label.text = ""
+        return
+    var camera := player.get_node_or_null("Head/Camera3D") as Camera3D
+    if camera == null:
+        return
+    var origin := camera.global_position
+    var destination := origin + (-camera.global_transform.basis.z * 3.2)
+    var query := PhysicsRayQueryParameters3D.create(origin, destination)
+    query.exclude = [player.get_rid()]
+    query.collide_with_areas = true
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    if not hit.is_empty():
+        var target: Object = hit.get("collider")
+        if target and target.has_method("interact"):
+            prompt_label.text = "[ E ]  پشکنین: " + str(target.get("display_name"))
+            return
+    prompt_label.text = ""
+
+
+func _update_monster(delta: float) -> void:
+    if monster == null or player == null or clue_count < 2:
+        return
+    monster_active = true
+    var target := player.global_position
+    target.y = monster.global_position.y
+    var distance := monster.global_position.distance_to(target)
+    if distance > 1.35:
+        monster.global_position = monster.global_position.move_toward(target, delta * 1.15)
+        if distance > 0.2:
+            monster.look_at(target, Vector3.UP)
+    elif monster_attack_cooldown <= 0.0:
+        monster_attack_cooldown = 2.2
+        player.take_damage(12.0)
+        if screen_flash:
+            screen_flash.color = Color(0.58, 0.015, 0.01, 0.55)
+        if objective_label:
+            objective_label.text = "ئاگاداربە! ئەو شتە گەیشتە پێت!"
+        if player.get_health() <= 0.0:
+            _show_game_over()
+
+
+func _show_game_over() -> void:
+    player.set_controls_enabled(false)
+    _clear_dialogue()
+    _make_dialogue_panel()
+    speaker_label.text = "THE LAST NIGHT  •  کۆتایی"
+    story_label.text = "تاریکی هەموو شتێکی لەناوبرد. ئەم شەوە بەسەرچوو، بەڵام چیرۆکەکە هێشتا کۆتایی نەهاتووە."
+    _add_choice_button("دووبارە هەوڵ بدە", func(): get_tree().reload_current_scene())
+
 
 func _create_story_items() -> void:
     _make_pickup("cassette", "تۆماری دەنگی", Vector3(1.3, 0.28, 3.0), Color(0.18, 0.12, 0.08), "کاسێتێکی کۆنە؛ دەنگی میرا تێیدایە، بەڵام ئەو دەنگە پێش لەدایکبوونی ئەو تۆمار کراوە!")
@@ -465,6 +526,34 @@ func _create_hud() -> void:
     interact_button.add_theme_font_size_override("font_size", 15)
     ui.add_child(interact_button)
     interact_button.pressed.connect(func(): player.interact())
+
+    prompt_label = Label.new()
+    prompt_label.anchor_left = 0.5
+    prompt_label.anchor_right = 0.5
+    prompt_label.anchor_top = 0.72
+    prompt_label.anchor_bottom = 0.72
+    prompt_label.offset_left = -210
+    prompt_label.offset_right = 210
+    prompt_label.offset_top = 0
+    prompt_label.offset_bottom = 34
+    prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    prompt_label.add_theme_font_size_override("font_size", 18)
+    prompt_label.add_theme_color_override("font_color", Color(0.95, 0.85, 0.66))
+    ui.add_child(prompt_label)
+
+    var joystick_ring := Panel.new()
+    joystick_ring.position = Vector2(30, -154)
+    joystick_ring.anchor_top = 1.0
+    joystick_ring.anchor_bottom = 1.0
+    joystick_ring.size = Vector2(112, 112)
+    var joystick_style := StyleBoxFlat.new()
+    joystick_style.bg_color = Color(0.12, 0.15, 0.17, 0.28)
+    joystick_style.border_color = Color(0.78, 0.78, 0.75, 0.3)
+    joystick_style.set_border_width_all(2)
+    joystick_style.set_corner_radius_all(56)
+    joystick_ring.add_theme_stylebox_override("panel", joystick_style)
+    joystick_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    ui.add_child(joystick_ring)
 
     var stamina_bar := ProgressBar.new()
     stamina_bar.name = "StaminaBar"
