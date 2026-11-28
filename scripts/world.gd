@@ -65,10 +65,6 @@ func _process(delta: float) -> void:
         var flash_color := screen_flash.color
         flash_color.a = move_toward(flash_color.a, 0.0, delta * 1.8)
         screen_flash.color = flash_color
-    if chapter_started and not cabin_triggered and player and clue_count >= 4:
-        if player.global_position.distance_to(Vector3(0, 0, -18)) < 5.0:
-            cabin_triggered = true
-            _begin_cabin_sequence()
 
 func _unhandled_input(event: InputEvent) -> void:
     if qte_active and event is InputEventKey and event.pressed and event.keycode in [KEY_E, KEY_SPACE]:
@@ -225,8 +221,9 @@ func _on_cabin_door_interact(door: Node, _actor: Node) -> void:
         return
     if door.has_method("open_door"):
         door.open_door()
-    _show_notice("کۆشکی کۆن", "دەرگاکە دەکرێتەوە. بۆنی خاک و خوێنی کۆن لە ناوەوەیە. لە ژێر زەوییەکەوە سێ جار دەنگێک دەکەوێت...")
-    objective_label.text = "ئامانج: پشکنینی ژێرزەمین"
+    if not cabin_triggered:
+        cabin_triggered = true
+        _begin_cabin_sequence()
 
 
 func _update_interaction_prompt() -> void:
