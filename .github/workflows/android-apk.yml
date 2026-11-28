@@ -18,12 +18,6 @@ on:
       - "project.godot"
       - "export_presets.cfg"
       - ".github/workflows/android-apk.yml"
-    paths:
-      - "**.gd"
-      - "**.tscn"
-      - "project.godot"
-      - "export_presets.cfg"
-      - ".github/workflows/android-apk.yml"
 
 concurrency:
   group: the-last-night-android-${{ github.ref }}
