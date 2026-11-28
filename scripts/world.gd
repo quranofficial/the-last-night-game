@@ -316,7 +316,7 @@ func _create_hud() -> void:
 
     objective_label = Label.new()
     objective_label.position = Vector2(28, 24)
-    objective_label.text = "THE LAST NIGHT  •  CHAPTER 01"
+    objective_label.text = "THE LAST NIGHT  •  بەشی ١"
     objective_label.add_theme_font_size_override("font_size", 17)
     objective_label.add_theme_color_override("font_color", Color(0.83, 0.82, 0.77))
     ui.add_child(objective_label)
@@ -368,6 +368,35 @@ func _create_hud() -> void:
     ui.add_child(light_button)
     light_button.pressed.connect(func(): player.toggle_flashlight())
 
+    var crouch_button := Button.new()
+    crouch_button.text = "خۆشاردنەوە"
+    crouch_button.anchor_left = 1.0
+    crouch_button.anchor_top = 1.0
+    crouch_button.anchor_right = 1.0
+    crouch_button.anchor_bottom = 1.0
+    crouch_button.offset_left = -190
+    crouch_button.offset_top = -174
+    crouch_button.offset_right = -106
+    crouch_button.offset_bottom = -116
+    crouch_button.add_theme_font_size_override("font_size", 14)
+    ui.add_child(crouch_button)
+    crouch_button.button_down.connect(func(): player.set_mobile_crouch(true))
+    crouch_button.button_up.connect(func(): player.set_mobile_crouch(false))
+
+    var interact_button := Button.new()
+    interact_button.text = "کارلێک"
+    interact_button.anchor_left = 1.0
+    interact_button.anchor_top = 1.0
+    interact_button.anchor_right = 1.0
+    interact_button.anchor_bottom = 1.0
+    interact_button.offset_left = -96
+    interact_button.offset_top = -174
+    interact_button.offset_right = -16
+    interact_button.offset_bottom = -116
+    interact_button.add_theme_font_size_override("font_size", 15)
+    ui.add_child(interact_button)
+    interact_button.pressed.connect(func(): player.interact())
+
     var stamina_bar := ProgressBar.new()
     stamina_bar.name = "StaminaBar"
     stamina_bar.anchor_left = 1.0
@@ -381,6 +410,21 @@ func _create_hud() -> void:
     stamina_bar.max_value = 100
     stamina_bar.value = 100
     ui.add_child(stamina_bar)
+
+    health_bar = ProgressBar.new()
+    health_bar.name = "HealthBar"
+    health_bar.position = Vector2(28, 88)
+    health_bar.size = Vector2(160, 10)
+    health_bar.max_value = 100
+    health_bar.value = 100
+    ui.add_child(health_bar)
+
+    screen_flash = ColorRect.new()
+    screen_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    screen_flash.color = Color(0.6, 0.02, 0.015, 0.0)
+    screen_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    ui.add_child(screen_flash)
+
 
 func _show_title_screen() -> void:
     player.set_controls_enabled(false)
@@ -405,7 +449,7 @@ func _start_story() -> void:
     _show_notice("بەشی ١ — ڕێگای بێدەنگ", "میرا: «ئەوە دەنگی کێ بوو؟»\nدیلان: «هیچ کەسێک نابێت لەم کاتەدا لێرە بێت. پێویستە پەناگەیەک بدۆزینەوە.»\nلە دوورەوە چرایەک سێ جار دەکوژێتەوە...")
     await get_tree().create_timer(4.0).timeout
     if is_inside_tree():
-        _show_notice("ئامانج", "بڕۆ بەرەو کۆشکی کۆن. هەوڵ بدە لە هاوڕێکانت نزیک بمێنیتەوە.")
+        _show_notice("ئامانج", "سێ بەڵگە لەسەر ڕێگاکە کۆبکەرەوە، پاشان بڕۆ بەرەو کۆشکی کۆن.")
         player.set_controls_enabled(true)
 
 func _begin_cabin_sequence() -> void:
