@@ -21,6 +21,11 @@ var ending_unlocked := false
 var story_stage := 0
 var ui_font := 18
 var surface_texture: Texture2D
+var clues_found: Dictionary = {}
+var clue_count := 0
+var health_bar: ProgressBar
+var screen_flash: ColorRect
+var scare_cooldown := 0.0
 
 func _ready() -> void:
     randomize()
@@ -29,6 +34,7 @@ func _ready() -> void:
     _create_environment()
     _create_forest_road()
     _create_cabin_area()
+    _create_story_items()
     _create_characters()
     _create_cinematic_atmosphere()
     _create_hud()
@@ -180,6 +186,61 @@ func _create_cabin_area() -> void:
     for i in range(8):
         var x := -8.0 + float(i) * 2.0
         _box("FencePost", Vector3(x, 0.65, -14.0), Vector3(0.16, 1.3, 0.16), wood, false)
+
+func _create_story_items() -> void:
+    _make_pickup("cassette", "تۆماری دەنگی", Vector3(1.3, 0.28, 3.0), Color(0.18, 0.12, 0.08), "کاسێتێکی کۆنە؛ دەنگی میرا تێیدایە، بەڵام ئەو دەنگە پێش لەدایکبوونی ئەو تۆمار کراوە!")
+    _make_pickup("photo", "وێنەی خێزان", Vector3(-2.2, 0.22, -5.0), Color(0.42, 0.34, 0.22), "وێنەکە میرا و دیلان پیشان دەدات... لەگەڵ کەسێکی سێیەم کە هیچ کامیان نایناسن.")
+    _make_pickup("key", "کلیلە زەنگاوەکە", Vector3(2.0, 0.18, -13.5), Color(0.52, 0.36, 0.12), "لەسەر کلیلیەکە نووسراوە: ژێرزەمین — ٠٣:١٧")
+    _make_pickup("note", "نامەی خوێناوی", Vector3(-3.2, 0.2, -20.0), Color(0.34, 0.045, 0.035), "ئەگەر دەنگی خۆت بانگی کردیت، وەڵامی مەدەوە.")
+
+func _make_pickup(item_id: String, title: String, pos: Vector3, tint: Color, description: String) -> void:
+    var body := _box("Pickup_" + item_id, pos, Vector3(0.42, 0.16, 0.32), _mat(tint), true)
+    body.set_script(load("res://scripts/interactable.gd"))
+    body.set("item_id", item_id)
+    body.set("display_name", title)
+    body.set("description", description)
+    var glow := OmniLight3D.new()
+    glow.position = Vector3(0, 0.35, 0)
+    glow.light_color = tint.lightened(0.25)
+    glow.light_energy = 0.22
+    glow.omni_range = 1.8
+    body.add_child(glow)
+    var label := Label3D.new()
+    label.text = title
+    label.position = Vector3(0, 0.55, 0)
+    label.font_size = 28
+    label.pixel_size = 0.004
+    label.modulate = Color(0.9, 0.83, 0.69, 0.85)
+    body.add_child(label)
+
+func _on_world_interactable(item: Node, _actor: Node) -> void:
+    var item_id := str(item.get("item_id"))
+    if clues_found.has(item_id):
+        _show_notice("بەڵگە", "ئەم شتە پێشتر پشکنینت کردووە.")
+        return
+    clues_found[item_id] = true
+    clue_count += 1
+    var title := str(item.get("display_name"))
+    var description := str(item.get("description"))
+    item.queue_free()
+    if item_id == "key":
+        friend_trust += 1
+    if objective_label:
+        objective_label.text = "THE LAST NIGHT  •  بەڵگەکان %d / 4" % clue_count
+    _show_notice(title, description + "\n\nبەڵگە: %d / 4" % clue_count)
+    if clue_count >= 4:
+        _show_notice("هەموو بەڵگەکان کۆکرانەوە", "ئێستا دەزانیت ئەو ماڵە بە تەنها نییە. دەنگەکە لە ژێرزەمینەکەوە بانگت دەکات.")
+
+func _trigger_forest_scare() -> void:
+    scare_cooldown = 16.0
+    if screen_flash:
+        screen_flash.color = Color(0.55, 0.015, 0.01, 0.48)
+    if player:
+        player.camera.fov = 84.0
+        var tween := create_tween()
+        tween.tween_property(player.camera, "fov", 78.0, 0.65)
+    if objective_label:
+        objective_label.text = "هەست دەکەیت شتێک لە پشتتەوەیە..."
 
 func _create_characters() -> void:
     _make_character("Mira", Vector3(-2.3, 0, -11), Color(0.25, 0.12, 0.14), Color(0.47, 0.34, 0.27))
