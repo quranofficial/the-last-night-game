@@ -32,6 +32,9 @@ func _ready() -> void:
     _show_title_screen()
 
 func _process(delta: float) -> void:
+    var stamina_bar := ui.get_node_or_null("StaminaBar") as ProgressBar if ui else null
+    if stamina_bar and player:
+        stamina_bar.value = player.get_stamina()
     if qte_active:
         qte_time -= delta
         if qte_bar:
@@ -187,11 +190,54 @@ func _create_hud() -> void:
     bottom_bar.custom_minimum_size.y = 24
     ui.add_child(bottom_bar)
 
+    var sprint_button := Button.new()
+    sprint_button.text = "ڕاکردن"
+    sprint_button.anchor_left = 1.0
+    sprint_button.anchor_top = 1.0
+    sprint_button.anchor_right = 1.0
+    sprint_button.anchor_bottom = 1.0
+    sprint_button.offset_left = -188
+    sprint_button.offset_top = -104
+    sprint_button.offset_right = -104
+    sprint_button.offset_bottom = -48
+    sprint_button.add_theme_font_size_override("font_size", 17)
+    ui.add_child(sprint_button)
+    sprint_button.button_down.connect(func(): player.set_mobile_sprint(true))
+    sprint_button.button_up.connect(func(): player.set_mobile_sprint(false))
+
+    var light_button := Button.new()
+    light_button.text = "چراغ"
+    light_button.anchor_left = 1.0
+    light_button.anchor_top = 1.0
+    light_button.anchor_right = 1.0
+    light_button.anchor_bottom = 1.0
+    light_button.offset_left = -96
+    light_button.offset_top = -104
+    light_button.offset_right = -16
+    light_button.offset_bottom = -48
+    light_button.add_theme_font_size_override("font_size", 17)
+    ui.add_child(light_button)
+    light_button.pressed.connect(func(): player.toggle_flashlight())
+
+    var stamina_bar := ProgressBar.new()
+    stamina_bar.name = "StaminaBar"
+    stamina_bar.anchor_left = 1.0
+    stamina_bar.anchor_top = 1.0
+    stamina_bar.anchor_right = 1.0
+    stamina_bar.anchor_bottom = 1.0
+    stamina_bar.offset_left = -188
+    stamina_bar.offset_top = -34
+    stamina_bar.offset_right = -16
+    stamina_bar.offset_bottom = -22
+    stamina_bar.max_value = 100
+    stamina_bar.value = 100
+    ui.add_child(stamina_bar)
+
 func _show_title_screen() -> void:
     player.set_controls_enabled(false)
     _make_dialogue_panel()
     speaker_label.text = "A CINEMATIC HORROR STORY"
-    story_label.text = "THE LAST NIGHT\nشەوی دوایین\n\nلە شەوێکی زستانی، سێ هاوڕێ دەگەڕێنەوە بۆ گوندێکی چۆڵکراو. کەسێک لە تاریکییەوە بانگیان دەکات..."
+    story_label.text = "THE LAST NIGHT\nشەوی دوایین\n\nساڵی ٢٠٠٩. سێ هاوڕێ بۆ ماڵەوە دەگەڕێنەوە، بەڵام ئۆتۆمبێلەکەیان لە ڕێگای دارستانێکی داخراودا دەوەستێت. مۆبایلەکان بێ سیگناڵن و لە ناو دارستانەکەوە دەنگی کەسێک دێت کە ناویان دەزانێت...\n\nهەر بڕیارێک دەتوانێت ژیانی کەسێک بگۆڕێت."
     _add_choice_button("دەستپێکردنی چیرۆک", func(): _start_story())
     _add_choice_button("ڕێنمایی یاری", func(): _show_help())
 
@@ -207,7 +253,7 @@ func _start_story() -> void:
     player.global_position = Vector3(0, 0, 9)
     player.set_controls_enabled(true)
     _clear_dialogue()
-    _show_notice("CHAPTER 01  —  ڕێگای بێدەنگ", "دەنگێکی نامۆ لە ناو دارستانەکەوە دێت. میرا و دیلان لە پێشەوەن.")
+    _show_notice("بەشی ١ — ڕێگای بێدەنگ", "میرا: «ئەوە دەنگی کێ بوو؟»\nدیلان: «هیچ کەسێک نابێت لەم کاتەدا لێرە بێت. پێویستە پەناگەیەک بدۆزینەوە.»\nلە دوورەوە چرایەک سێ جار دەکوژێتەوە...")
     await get_tree().create_timer(4.0).timeout
     if is_inside_tree():
         _show_notice("ئامانج", "بڕۆ بەرەو کۆشکی کۆن. هەوڵ بدە لە هاوڕێکانت نزیک بمێنیتەوە.")
@@ -284,8 +330,14 @@ func _show_notice(title: String, message: String) -> void:
 func _make_dialogue_panel() -> void:
     _clear_dialogue()
     dialogue_panel = PanelContainer.new()
-    dialogue_panel.position = Vector2(100, 420)
-    dialogue_panel.size = Vector2(1080, 260)
+    dialogue_panel.anchor_left = 0.035
+    dialogue_panel.anchor_top = 0.57
+    dialogue_panel.anchor_right = 0.965
+    dialogue_panel.anchor_bottom = 0.96
+    dialogue_panel.offset_left = 0
+    dialogue_panel.offset_top = 0
+    dialogue_panel.offset_right = 0
+    dialogue_panel.offset_bottom = 0
     var style := StyleBoxFlat.new()
     style.bg_color = Color(0.025, 0.03, 0.04, 0.94)
     style.border_color = Color(0.38, 0.34, 0.29, 0.85)
